@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<title>Anotador de truco</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Truco">
+<meta name="description" content="Anotador de truco sin anuncios">
+<meta name="theme-color" content="#0d2a24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<style>
+@font-face{font-family:"Alfa Slab One";src:url(slab.woff2) format("woff2")}
+@font-face{font-family:Rubik;font-weight:400;src:url(rubik400.woff2) format("woff2")}
+@font-face{font-family:Rubik;font-weight:600;src:url(rubik600.woff2) format("woff2")}
+:root{color-scheme:dark;--a:#1b5a41;--b:#17456f;--deep:#0d2a24;--ink:#fff8e6;--wood:#f0cf94;--head:#ef4b36}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;min-height:520px;display:flex;flex-direction:column;background:var(--deep);color:var(--ink);font:16px/1.3 Rubik,system-ui,sans-serif;overflow-x:clip;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;background:#ffffff24}
+button:active{background:#ffffff45}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--wood);outline-offset:-3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:max(6px,env(safe-area-inset-top,0px)) 16px 6px}
+h1{font:400 20px/1.1 "Alfa Slab One",Rubik,serif;margin:0}
+#meta{padding:0 14px;font-weight:600}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+.team{display:flex;flex-direction:column;min-height:0;padding:10px 10px 12px;background:var(--a)}
+.team+.team{background:var(--b)}
+.team input{width:100%;height:44px;border:0;border-radius:10px;background:none;text-align:center;font-size:19px;font-weight:600;-webkit-user-select:text;user-select:text}
+.team input:focus{background:#0003}
+.num{font:400 52px/1 "Alfa Slab One",Rubik,serif;text-align:center}
+.sub{text-align:center;font-size:14px;margin:2px 0 6px}
+.tap{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;background:none;padding:0}
+.tap:active{background:#ffffff14}
+.half{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:4px 0}
+.half+.half{border-top:3px solid var(--ink)}
+.half b{font-size:14px;font-weight:600}
+.box{flex:1;min-height:0;position:relative}
+.box svg{position:absolute;inset:3px 0;width:100%;height:calc(100% - 6px)}
+.new{animation:pop .22s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-8px)}}
+.adj{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.adj button{font-weight:600;font-size:18px}
+</style>
+<header><h1>Truco</h1><button id="meta" type="button"></button></header>
+<main id="main"></main>
+<style>
+footer{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px max(10px,env(safe-area-inset-bottom,0px))}
+footer button{font-weight:600}
+#msg{position:fixed;left:16px;right:16px;bottom:78px;margin:auto;max-width:420px;padding:12px 16px;border-radius:10px;background:var(--ink);color:#1c1a14;text-align:center}
+#win{position:fixed;inset:0;display:grid;place-content:center;gap:14px;padding:24px;text-align:center;background:#0d2a24f2}
+#win h2{font:400 44px/1.05 "Alfa Slab One",Rubik,serif;margin:0;overflow-wrap:anywhere}
+#win p{margin:0 0 10px;font-size:18px}
+#again{background:var(--head);color:#200500;font-weight:600;min-height:54px;font-size:18px}
+</style>
+<footer><button id="undo" type="button">Deshacer</button><button id="reset" type="button">Partida nueva</button></footer>
+<div id="msg" role="status" hidden></div>
+<div id="win" role="dialog" aria-modal="true" aria-labelledby="who" hidden>
+<h2 id="who"></h2><p id="res"></p>
+<button id="again" type="button">Otra partida</button><button id="oops" type="button">Deshacer último punto</button>
+</div>
+<script>
+{
+const KEY='truco-v1',$=i=>document.getElementById(i);
+let s={p:[0,0],w:[0,0],n:['Nosotros','Ellos'],goal:30},past=[],timer;
+const load=d=>{if(d&&d.s&&Array.isArray(d.s.p)){s=d.s;past=d.past||[]}};
+try{load(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({s,past}))}catch(e){}};
+
+$('main').innerHTML=[0,1].map(t=>`<section class="team">
+<input id="name${t}" maxlength="14" autocomplete="off" aria-label="Nombre del equipo ${t+1}">
+<div class="num" id="num${t}" aria-live="polite"></div><div class="sub" id="sub${t}"></div>
+<button class="tap" type="button" id="tap${t}"></button>
+<div class="adj">${[-1,2,3].map(d=>`<button type="button" data-t="${t}" data-d="${d}">${d<0?'−1':'+'+d}</button>`).join('')}</div>
+</section>`).join('');
+
+// Cuatro lados y la diagonal: un cuadrado vale 5
+const M=[[8,54,8,8],[8,6,52,6],[54,8,54,54],[52,56,8,56],[14,48,47,14]];
+const box=(k,fresh)=>`<div class="box"><svg viewBox="0 0 62 62" aria-hidden="true"><rect x="8" y="6" width="46" height="50" rx="3" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>${
+M.slice(0,k).map(([a,b,c,d],i)=>`<g class="${fresh&&i===k-1?'new':''}"><path d="M${a} ${b}L${c} ${d}" stroke="var(--wood)" stroke-width="4" stroke-linecap="round"/><circle cx="${c}" cy="${d}" r="4" fill="var(--head)"/></g>`).join('')}</svg></div>`;
+const half=(label,pts,fresh)=>`<span class="half">${label?`<b>${label}</b>`:''}${[0,1,2].map(i=>{const k=Math.max(0,Math.min(5,pts-i*5));return box(k,fresh&&k>0&&pts<=i*5+5)}).join('')}</span>`;
+
+const draw=fresh=>{
+  for(const t of [0,1]){
+    const p=s.p[t],w=s.w[t];
+    if(document.activeElement!==$('name'+t))$('name'+t).value=s.n[t];
+    $('num'+t).textContent=p;
+    $('sub'+t).textContent=(p>=s.goal?'¡Ganó!':`Faltan ${s.goal-p}`)+(w?` · ${w} ${w>1?'ganadas':'ganada'}`:'');
+    $('tap'+t).setAttribute('aria-label','Sumar un punto a '+s.n[t]);
+    $('tap'+t).innerHTML=s.goal===30?half('Malas',Math.min(p,15),fresh===t&&p<=15)+half('Buenas',Math.max(0,p-15),fresh===t&&p>15):half('',p,fresh===t);
+  }
+  $('meta').textContent=`A ${s.goal} puntos`;
+  $('undo').disabled=!past.length;
+  const g=s.p.findIndex(p=>p>=s.goal),was=$('win').hidden;
+  $('win').hidden=g<0;
+  if(g>=0){$('who').textContent=`¡Ganó ${s.n[g]}!`;$('res').textContent=`${s.p[g]} a ${s.p[1-g]}. Partidas: ${s.n[0]} ${s.w[0]}, ${s.n[1]} ${s.w[1]}`;if(was)$('again').focus()}
+};
+const say=m=>{$('msg').textContent=m;$('msg').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,2600)};
+const keep=()=>{past.push({p:[...s.p],w:[...s.w],goal:s.goal});past=past.slice(-100)};
+const add=(t,d)=>{
+  const v=Math.max(0,Math.min(s.goal,s.p[t]+d));
+  if(v===s.p[t]||s.p.some(p=>p>=s.goal))return;
+  keep();s.p[t]=v;if(v===s.goal)s.w[t]++;
+  save();draw(d>0?t:-1);
+};
+const undo=()=>{const o=past.pop();if(o){Object.assign(s,o);save();draw()}};
+const fresh=()=>{keep();s.p=[0,0];save();draw()};
+
+for(const t of [0,1]){
+  $('tap'+t).onclick=()=>add(t,1);
+  $('name'+t).oninput=e=>{s.n[t]=e.target.value.trim()||['Nosotros','Ellos'][t];save()};
+  $('name'+t).onblur=()=>draw();
+  $('name'+t).onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+}
+document.querySelectorAll('.adj button').forEach(b=>b.onclick=()=>add(+b.dataset.t,+b.dataset.d));
+$('undo').onclick=$('oops').onclick=undo;
+$('again').onclick=fresh;
+$('reset').onclick=()=>{if(s.p[0]||s.p[1]){fresh();say('Partida nueva. Si fue sin querer, tocá Deshacer.')}};
+$('meta').onclick=()=>{
+  if(s.goal===30&&Math.max(...s.p)>=15)return say('Ya hay un equipo con 15 o más. Empezá una partida nueva para jugar a 15.');
+  keep();s.goal=s.goal===30?15:30;save();draw();
+};
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
